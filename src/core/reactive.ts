@@ -83,8 +83,13 @@ export function createReactive<T extends object>(
           return true;
         }
 
-        const result = Reflect.set(obj, prop, value);
+        // Unwrap value if it's a reactive proxy
+        let unwrappedValue = value;
+        if (value && typeof value === 'object' && value[REACTIVE_MARKER]) {
+          unwrappedValue = reactiveToRaw.get(value) || value;
+        }
 
+        const result = Reflect.set(obj, prop, unwrappedValue);
         // Trigger component update
         try {
           component.update();
