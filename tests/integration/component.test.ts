@@ -68,4 +68,27 @@ describe('integration with Riot components', () => {
 
     instance.unmount();
   });
+
+  it('updates the component once per array mutation', () => {
+    const onUpdated = vi.fn();
+
+    const List = defineComponent<{}, {}, { list: { items: string[] } }>()({
+      onBeforeMount() {
+        this.list = useReactive(this, { items: ['a'] });
+      },
+      onUpdated,
+    });
+
+    const mountList = component<{}, {}, any>({ name: 'x-list', exports: List });
+    const instance = mountList(document.createElement('div'));
+
+    instance.list.items.push('b', 'c');
+    expect(onUpdated).toHaveBeenCalledTimes(1);
+
+    instance.list.items.splice(0, 1);
+    expect(onUpdated).toHaveBeenCalledTimes(2);
+    expect(instance.list.items).toEqual(['b', 'c']);
+
+    instance.unmount();
+  });
 });

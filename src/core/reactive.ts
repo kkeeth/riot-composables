@@ -7,7 +7,34 @@ import type { ComponentInstance } from '../types';
 import { toEnhancedComponent } from './enhanced';
 
 /**
+ * Maps every reactive proxy to its raw (original) object
+ */
+const proxyToRaw = new WeakMap<object, object>();
+
+/**
+ * Array methods that mutate the array.
+ * They are batched so that a single call triggers a single update.
+ */
+const ARRAY_MUTATORS = new Set<PropertyKey>([
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+]);
+
+const isObject = (value: unknown): value is object =>
+  value !== null && typeof value === 'object';
+
+/**
  * Create a reactive state object that automatically triggers component updates
+ *
+ * Nested objects and arrays are reactive as well.
+ * Array methods such as `push` or `splice` trigger a single update per call.
  *
  * @param component - The Riot component instance
  * @param initialState - Initial state object
@@ -26,79 +53,107 @@ export function createReactive<T extends object>(
   const enhanced = toEnhancedComponent(component);
   const stateId = Symbol('reactive-state');
 
-  // Check if state already exists (shouldn't happen in normal usage)
-  if (enhanced.__composables__.states.has(stateId)) {
-    console.warn(
-      '[riot-composables] Reactive state already created for this component',
-    );
-    return enhanced.__composables__.states.get(stateId) as T;
-  }
+  // Proxies created for this state, so that `state.user === state.user`
+  const rawToProxy = new WeakMap<object, object>();
 
-  // Create a deep reactive proxy
-  const createProxy = <Target extends object>(
-    target: Target,
-    path: string[] = [],
-  ): Target => {
-    return new Proxy(target, {
-      get(obj, prop) {
-        const value: unknown = Reflect.get(obj, prop);
+  // While > 0, mutations are recorded but the update is deferred
+  let batchDepth = 0;
+  let hasPendingUpdate = false;
 
-        // If value is an object, return a proxied version
+  const triggerUpdate = (): void => {
+    if (batchDepth > 0) {
+      hasPendingUpdate = true;
+      return;
+    }
+
+    try {
+      enhanced.update();
+    } catch (error) {
+      console.error('[riot-composables] Error during component update:', error);
+    }
+  };
+
+  const batch = <R>(fn: () => R): R => {
+    batchDepth++;
+    try {
+      return fn();
+    } finally {
+      batchDepth--;
+      if (batchDepth === 0 && hasPendingUpdate) {
+        hasPendingUpdate = false;
+        triggerUpdate();
+      }
+    }
+  };
+
+  const createProxy = <Target extends object>(target: Target): Target => {
+    const existing = rawToProxy.get(target);
+    if (existing) {
+      return existing as Target;
+    }
+
+    const proxy = new Proxy(target, {
+      get(obj, prop, receiver) {
+        const value: unknown = Reflect.get(obj, prop, receiver);
+
+        // Batch mutating array methods into a single update
         if (
-          value !== null &&
-          typeof value === 'object' &&
-          !Array.isArray(value)
+          Array.isArray(obj) &&
+          ARRAY_MUTATORS.has(prop) &&
+          typeof value === 'function'
         ) {
-          return createProxy(value, [...path, String(prop)]);
+          return (...args: unknown[]) =>
+            batch(() => Reflect.apply(value, receiver, args));
+        }
+
+        // Nested objects and arrays are reactive too
+        if (isObject(value)) {
+          return createProxy(value);
         }
 
         return value;
       },
 
-      set(obj, prop, value) {
-        const oldValue: unknown = Reflect.get(obj, prop);
+      set(obj, prop, value, receiver) {
+        // Never store proxies inside the raw state
+        const rawValue: unknown = toRaw(value);
+        const hadKey = Object.prototype.hasOwnProperty.call(obj, prop);
+        const oldValue: unknown = Reflect.get(obj, prop, receiver);
 
         // Only update if value actually changed
-        if (oldValue === value) {
+        if (hadKey && Object.is(oldValue, rawValue)) {
           return true;
         }
 
-        Reflect.set(obj, prop, value);
-
-        // Trigger component update
-        try {
-          enhanced.update();
-        } catch (error) {
-          console.error(
-            '[riot-composables] Error during component update:',
-            error,
-          );
+        const result = Reflect.set(obj, prop, rawValue);
+        if (result) {
+          triggerUpdate();
         }
 
-        return true;
+        return result;
       },
 
       deleteProperty(obj, prop) {
-        if (prop in obj) {
-          Reflect.deleteProperty(obj, prop);
-
-          // Trigger component update
-          try {
-            enhanced.update();
-          } catch (error) {
-            console.error(
-              '[riot-composables] Error during component update:',
-              error,
-            );
-          }
+        if (!Object.prototype.hasOwnProperty.call(obj, prop)) {
+          return true;
         }
 
-        return true;
+        const result = Reflect.deleteProperty(obj, prop);
+        if (result) {
+          triggerUpdate();
+        }
+
+        return result;
       },
     });
+
+    rawToProxy.set(target, proxy);
+    proxyToRaw.set(proxy, target);
+
+    return proxy;
   };
 
-  const proxy = createProxy(initialState);
+  const proxy = createProxy(toRaw(initialState));
 
   // Store in component context
   enhanced.__composables__.states.set(stateId, proxy);
@@ -107,28 +162,37 @@ export function createReactive<T extends object>(
 }
 
 /**
- * Check if an object is reactive
+ * Check if a value is a reactive proxy created by `createReactive` / `useReactive`
+ *
+ * @example
+ * ```ts
+ * const state = useReactive(this, { user: { name: 'John' } })
+ * isReactive(state) // true
+ * isReactive(state.user) // true
+ * isReactive({}) // false
+ * ```
  */
 export function isReactive(value: unknown): boolean {
-  return (
-    value !== null && typeof value === 'object' && '__isReactive__' in value
-  );
+  return isObject(value) && proxyToRaw.has(value);
 }
 
 /**
- * Get the raw (non-proxied) value of a reactive object
- * Useful for comparisons and debugging
+ * Get the raw (non-proxied) object of a reactive object.
+ * Non-reactive values are returned as-is.
+ *
+ * Mutating the raw object does not trigger component updates.
+ *
+ * @example
+ * ```ts
+ * const raw = { count: 0 }
+ * const state = useReactive(this, raw)
+ * toRaw(state) === raw // true
+ * ```
  */
-export function toRaw<T>(reactive: T): T {
-  // Since we're using simple Proxy, we need to create a new object
-  // In a production implementation, we'd track the original reference
-  if (typeof reactive !== 'object' || reactive === null) {
-    return reactive;
+export function toRaw<T>(value: T): T {
+  if (!isObject(value)) {
+    return value;
   }
 
-  if (Array.isArray(reactive)) {
-    return reactive.slice() as T;
-  }
-
-  return { ...reactive } as T;
+  return (proxyToRaw.get(value) as T | undefined) ?? value;
 }

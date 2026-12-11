@@ -178,7 +178,8 @@ function useReactive<T extends object>(
 **Notes:**
 
 - Changes to reactive state automatically trigger `component.update()`
-- Supports nested objects with deep reactivity
+- Supports nested objects and arrays with deep reactivity
+- Mutating array methods such as `push` or `splice` trigger a single update per call
 - Supports property deletion with automatic updates
 - DO NOT use `this.state` as the property name (it's a Riot.js reserved property)
 
@@ -458,8 +459,10 @@ function createReactive<T extends object>(
 **Notes:**
 
 - Used internally by `useReactive` and `component.$reactive`
-- Creates a Proxy for deep reactivity
+- Creates a Proxy for deep reactivity (nested objects and arrays)
 - Automatically calls `component.update()` on mutations
+- Mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`) trigger a single update per call
+- Assigning a reactive object stores its raw object, and the same nested object always returns the same proxy
 
 ---
 
@@ -627,14 +630,11 @@ function isReactive(value: unknown): boolean;
 **Usage:**
 
 ```typescript
-const state = useReactive(this, { count: 0 });
-console.log(isReactive(state)); // false (current implementation limitation)
+const state = useReactive(this, { user: { name: 'John' } });
+console.log(isReactive(state)); // true
+console.log(isReactive(state.user)); // true (nested objects are reactive too)
+console.log(isReactive({ name: 'John' })); // false
 ```
-
-**Notes:**
-
-- Current implementation has limitations
-- Checks for `__isReactive__` property
 
 ---
 
@@ -645,22 +645,26 @@ Gets the raw (non-proxied) value of a reactive object.
 **Signature:**
 
 ```typescript
-function toRaw<T>(reactive: T): T;
+function toRaw<T>(value: T): T;
 ```
 
 **Parameters:**
 
-- `reactive` - Reactive object
+- `value` - Reactive object (or any value)
 
 **Returns:**
 
-- Raw copy of the object
+- The original object behind the reactive proxy
+- Non-reactive values (including primitives) as-is
 
 **Usage:**
 
 ```typescript
-const state = useReactive(this, { count: 0 });
+const original = { count: 0 };
+const state = useReactive(this, original);
 const raw = toRaw(state);
+
+console.log(raw === original); // true
 
 // Modifying raw won't trigger updates
 raw.count++; // No update
@@ -668,10 +672,8 @@ raw.count++; // No update
 
 **Notes:**
 
-- Returns a shallow copy for objects
-- Returns a copy for arrays (using `.slice()`)
-- Returns the value as-is for primitives
-- Useful for comparisons and debugging
+- Works for nested reactive objects too (`toRaw(state.user)`)
+- Useful for comparisons, serialization and debugging
 
 ---
 

@@ -136,6 +136,9 @@ const reactiveState = useReactive(this, {
 reactiveState.items.push('grape'); // Triggers update
 reactiveState.items.pop(); // Triggers update
 reactiveState.items[0] = 'strawberry'; // Triggers update
+
+// Each mutating method call triggers a single update
+reactiveState.items.splice(0, 2, 'kiwi', 'melon', 'peach'); // One update
 ```
 
 ---

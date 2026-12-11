@@ -120,6 +120,110 @@ describe('core/reactive', () => {
     });
   });
 
+  describe('arrays', () => {
+    it('should trigger a single update per mutating array method', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { items: ['a', 'b', 'c'] });
+
+      state.items.push('d');
+      expect(state.items).toEqual(['a', 'b', 'c', 'd']);
+      expect(component.update).toHaveBeenCalledTimes(1);
+
+      state.items.pop();
+      expect(component.update).toHaveBeenCalledTimes(2);
+
+      state.items.splice(0, 1, 'x', 'y');
+      expect(state.items).toEqual(['x', 'y', 'b', 'c']);
+      expect(component.update).toHaveBeenCalledTimes(3);
+
+      state.items.sort();
+      expect(component.update).toHaveBeenCalledTimes(4);
+    });
+
+    it('should trigger update on index assignment', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { items: [1, 2, 3] });
+
+      state.items[0] = 10;
+
+      expect(state.items[0]).toBe(10);
+      expect(component.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not trigger update when a mutator changes nothing', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { items: [] as number[] });
+
+      state.items.pop();
+
+      expect(component.update).not.toHaveBeenCalled();
+    });
+
+    it('should make objects inside arrays reactive', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, {
+        todos: [{ title: 'a', done: false }],
+      });
+
+      state.todos[0].done = true;
+
+      expect(component.update).toHaveBeenCalledTimes(1);
+      expect(state.todos[0].done).toBe(true);
+    });
+
+    it('should support a reactive array as root state', () => {
+      const component = createMockComponent();
+      const list = createReactive(component, [1, 2]);
+
+      list.push(3);
+
+      expect(list).toEqual([1, 2, 3]);
+      expect(component.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep non-mutating array methods working', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { items: [1, 2, 3] });
+
+      expect(state.items.map((n) => n * 2)).toEqual([2, 4, 6]);
+      expect(state.items.includes(2)).toBe(true);
+      expect(component.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('proxy identity', () => {
+    it('should return the same proxy for the same nested object', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { user: { name: 'John' } });
+
+      expect(state.user).toBe(state.user);
+    });
+
+    it('should store raw values when assigning a reactive object', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, {
+        a: { n: 1 },
+        b: null as { n: number } | null,
+      });
+
+      state.b = state.a;
+
+      expect(toRaw(state).b).toBe(toRaw(state.a));
+      expect(isReactive(toRaw(state).b)).toBe(false);
+      expect(state.b).toBe(state.a);
+    });
+
+    it('should trigger update when adding a property set to undefined', () => {
+      const component = createMockComponent();
+      const state = createReactive<{ value?: undefined }>(component, {});
+
+      state.value = undefined;
+
+      expect('value' in state).toBe(true);
+      expect(component.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('isReactive', () => {
     it('should return false for non-reactive values', () => {
       expect(isReactive(null)).toBe(false);
@@ -128,11 +232,20 @@ describe('core/reactive', () => {
       expect(isReactive('string')).toBe(false);
       expect(isReactive({})).toBe(false);
       expect(isReactive([])).toBe(false);
+      expect(isReactive({ __isReactive__: true })).toBe(false);
     });
 
-    it('should return true for reactive objects with __isReactive__ property', () => {
-      const reactive = { __isReactive__: true };
-      expect(isReactive(reactive)).toBe(true);
+    it('should return true for reactive state and its nested objects', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, {
+        user: { name: 'John' },
+        items: [{ id: 1 }],
+      });
+
+      expect(isReactive(state)).toBe(true);
+      expect(isReactive(state.user)).toBe(true);
+      expect(isReactive(state.items)).toBe(true);
+      expect(isReactive(state.items[0])).toBe(true);
     });
   });
 
@@ -145,29 +258,40 @@ describe('core/reactive', () => {
       expect(toRaw(undefined)).toBe(undefined);
     });
 
-    it('should return a shallow copy of objects', () => {
+    it('should return non-reactive objects as-is', () => {
       const original = { a: 1, b: 2 };
-      const raw = toRaw(original);
+      expect(toRaw(original)).toBe(original);
 
-      expect(raw).toEqual(original);
-      expect(raw).not.toBe(original); // Different reference
+      const array = [1, 2, 3];
+      expect(toRaw(array)).toBe(array);
     });
 
-    it('should return a shallow copy of arrays', () => {
-      const original = [1, 2, 3];
-      const raw = toRaw(original);
-
-      expect(raw).toEqual(original);
-      expect(raw).not.toBe(original); // Different reference
-    });
-
-    it('should handle nested objects', () => {
+    it('should return the original object of a reactive state', () => {
+      const component = createMockComponent();
       const original = { user: { name: 'John' } };
-      const raw = toRaw(original);
+      const state = createReactive(component, original);
 
-      expect(raw).toEqual(original);
-      expect(raw).not.toBe(original);
-      expect(raw.user).toBe(original.user); // Shallow copy
+      expect(toRaw(state)).toBe(original);
+      expect(toRaw(state.user)).toBe(original.user);
+    });
+
+    it('should not trigger updates when mutating the raw object', () => {
+      const component = createMockComponent();
+      const state = createReactive(component, { count: 0 });
+
+      toRaw(state).count++;
+
+      expect(state.count).toBe(1);
+      expect(component.update).not.toHaveBeenCalled();
+    });
+
+    it('should unwrap a reactive object passed as initial state', () => {
+      const component = createMockComponent();
+      const original = { count: 0 };
+      const first = createReactive(component, original);
+      const second = createReactive(component, first);
+
+      expect(toRaw(second)).toBe(original);
     });
   });
 });
