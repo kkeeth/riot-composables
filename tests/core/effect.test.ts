@@ -65,9 +65,6 @@ describe('core/effect', () => {
       expect(effectFn).toHaveBeenCalledTimes(1);
       expect(cleanup).not.toHaveBeenCalled();
 
-      // Get the effect data to simulate re-running
-      const effectData = Array.from(component.__composables__.effects.values())[0];
-
       // Simulate second mount by calling onMounted again
       // This would normally happen during component lifecycle
       component.onMounted?.call(component, {}, {});

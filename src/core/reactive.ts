@@ -3,7 +3,8 @@
  * Uses Proxy to track mutations and trigger component updates
  */
 
-import type { EnhancedComponent } from '../types';
+import type { ComponentInstance } from '../types';
+import { toEnhancedComponent } from './enhanced';
 
 /**
  * Create a reactive state object that automatically triggers component updates
@@ -19,24 +20,28 @@ import type { EnhancedComponent } from '../types';
  * ```
  */
 export function createReactive<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialState: T,
 ): T {
+  const enhanced = toEnhancedComponent(component);
   const stateId = Symbol('reactive-state');
 
   // Check if state already exists (shouldn't happen in normal usage)
-  if (component.__composables__.states.has(stateId)) {
+  if (enhanced.__composables__.states.has(stateId)) {
     console.warn(
       '[riot-composables] Reactive state already created for this component',
     );
-    return component.__composables__.states.get(stateId);
+    return enhanced.__composables__.states.get(stateId) as T;
   }
 
   // Create a deep reactive proxy
-  const createProxy = (target: any, path: string[] = []): any => {
+  const createProxy = <Target extends object>(
+    target: Target,
+    path: string[] = [],
+  ): Target => {
     return new Proxy(target, {
       get(obj, prop) {
-        const value = obj[prop];
+        const value: unknown = Reflect.get(obj, prop);
 
         // If value is an object, return a proxied version
         if (
@@ -51,18 +56,18 @@ export function createReactive<T extends object>(
       },
 
       set(obj, prop, value) {
-        const oldValue = obj[prop];
+        const oldValue: unknown = Reflect.get(obj, prop);
 
         // Only update if value actually changed
         if (oldValue === value) {
           return true;
         }
 
-        obj[prop] = value;
+        Reflect.set(obj, prop, value);
 
         // Trigger component update
         try {
-          component.update();
+          enhanced.update();
         } catch (error) {
           console.error(
             '[riot-composables] Error during component update:',
@@ -75,11 +80,11 @@ export function createReactive<T extends object>(
 
       deleteProperty(obj, prop) {
         if (prop in obj) {
-          delete obj[prop];
+          Reflect.deleteProperty(obj, prop);
 
           // Trigger component update
           try {
-            component.update();
+            enhanced.update();
           } catch (error) {
             console.error(
               '[riot-composables] Error during component update:',
@@ -96,7 +101,7 @@ export function createReactive<T extends object>(
   const proxy = createProxy(initialState);
 
   // Store in component context
-  component.__composables__.states.set(stateId, proxy);
+  enhanced.__composables__.states.set(stateId, proxy);
 
   return proxy;
 }
@@ -104,7 +109,7 @@ export function createReactive<T extends object>(
 /**
  * Check if an object is reactive
  */
-export function isReactive(value: any): boolean {
+export function isReactive(value: unknown): boolean {
   return (
     value !== null && typeof value === 'object' && '__isReactive__' in value
   );

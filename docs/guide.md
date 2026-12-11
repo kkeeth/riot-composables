@@ -17,6 +17,9 @@ Complete guide for using riot-composables with practical examples and best pract
   - [Fetch Data](#fetch-data)
 - [Best Practices](#best-practices)
 - [TypeScript Usage](#typescript-usage)
+  - [Typing `this` with `defineComponent`](#typing-this-with-definecomponent)
+  - [Type Inference](#type-inference)
+  - [Typed Custom Composables](#typed-custom-composables)
 
 ---
 
@@ -869,53 +872,116 @@ function useToggle(component, initialValue = false) {
 
 ## TypeScript Usage
 
-### Basic TypeScript Component
+riot-composables is written in TypeScript and ships its own type definitions (ESM and CommonJS).
+
+### Typing `this` with `defineComponent`
+
+Composables take the component as their first argument (`this`). In a plain object literal, TypeScript types `this` as the object itself, so it has neither the Riot component API nor the properties you assign at runtime. Wrap the component object with `defineComponent` to type `this` as an enhanced Riot component:
 
 ```riot
-<my-component>
-  <p>Count: {state.count}</p>
-  <p>Name: {state.name}</p>
+<my-counter>
+  <p>{props.label}: {counter.count} (x2 = {doubled.value})</p>
   <button onclick={increment}>Increment</button>
 
   <script lang="ts">
-    import { RiotComponent, withTypes } from 'riot';
-    import { useReactive } from 'riot-composables'
+    import {
+      defineComponent,
+      useComputed,
+      useReactive,
+      type ComputedRef,
+    } from 'riot-composables'
 
-    interface MyComponentProps {}
-    interface MyComponentState {
-      count: number
-      name: string
+    interface Props {
+      label: string
+      initial: number
     }
 
-    export interface MyComponent extends RiotComponent<MyComponentProps, MyComponentState> {
-      state: MyComponentState
-      increment: () => void
+    // Properties assigned to `this` at runtime and used in the template
+    interface Fields {
+      counter: { count: number }
+      doubled: ComputedRef<number>
+      increment(): void
     }
 
-    export default withTypes<MyComponent>({
-      onBeforeMount() {
-        const state = useReactive<MyComponentState>(this, {
-          count: 0,
-          name: 'John',
-        })
+    export default defineComponent<Props, {}, Fields>()({
+      onBeforeMount(props) {
+        // props is typed as Props
+        this.counter = useReactive(this, { count: props.initial })
+        this.doubled = useComputed(this, () => this.counter.count * 2)
+        this.increment = () => {
+          this.counter.count++
+        }
 
-        this.state = state
-        this.increment = () => state.count++
-
-        // TypeScript will catch type errors at compile time
-        state.count = 10 // ✅ OK
-        // state.invalid = 'error' // ❌ TypeScript error
-      }
+        // this.counter.count = 'ten' // ❌ TypeScript error
+      },
     })
   </script>
-</my-component>
+</my-counter>
 ```
 
-### Typed Custom Composable
+`defineComponent` returns the object unchanged at runtime, so the Riot compiler handles it like any other default export.
+
+If you don't need typed props, state or fields, use the simple form:
 
 ```typescript
-import type { EnhancedComponent } from 'riot-composables';
-import { useReactive, useComputed } from 'riot-composables';
+export default defineComponent({
+  label: 'Counter',
+  onBeforeMount() {
+    const state = useReactive(this, { count: 0 }) // { count: number }
+    this.label.toUpperCase() // properties of the object are typed too
+  },
+})
+```
+
+The type parameters of the curried form are:
+
+| Parameter | Description                                        | Default        |
+| --------- | -------------------------------------------------- | -------------- |
+| `Props`   | Type of `props` (and `this.props`)                 | `DefaultProps` |
+| `State`   | Type of Riot's own `state` (and `this.state`)      | `DefaultState` |
+| `Fields`  | Properties assigned to `this` at runtime           | `{}`           |
+
+> **Note:** Riot's own `withTypes` does not type `this` inside lifecycle hooks as a component, so composables can't be called with it in strict mode. Use `defineComponent` instead.
+
+### Type Inference
+
+Types flow from your arguments, so annotations are rarely needed:
+
+```typescript
+const state = useReactive(this, { count: 0, name: 'John' })
+// state: { count: number; name: string }
+
+const doubled = useComputed(this, () => state.count * 2)
+// doubled: ComputedRef<number>
+
+useWatch(
+  this,
+  () => state.name,
+  (newName, oldName) => {
+    // newName: string, oldName: string
+  },
+)
+```
+
+To declare optional properties, pass a type argument:
+
+```typescript
+const form = useReactive<{ email: string; error?: string }>(this, {
+  email: '',
+})
+```
+
+### Typed Custom Composables
+
+Type the component parameter as `ComponentInstance`, so the composable can be called with `this` from any component:
+
+```typescript
+import {
+  useComputed,
+  useReactive,
+  type ComponentInstance,
+  type ComputedRef,
+} from 'riot-composables';
 
 export interface UseCounterOptions {
   min?: number;
@@ -924,15 +990,15 @@ export interface UseCounterOptions {
 }
 
 export interface UseCounterReturn {
-  count: number;
+  readonly count: number;
   increment: () => void;
   decrement: () => void;
-  isAtMin: { readonly value: boolean };
-  isAtMax: { readonly value: boolean };
+  isAtMin: ComputedRef<boolean>;
+  isAtMax: ComputedRef<boolean>;
 }
 
 export function useCounter(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialValue = 0,
   options: UseCounterOptions = {},
 ): UseCounterReturn {
@@ -959,6 +1025,20 @@ export function useCounter(
     isAtMax,
   };
 }
+```
+
+Then use it in a component, typing the field with the composable's return type:
+
+```typescript
+interface Fields {
+  counter: UseCounterReturn
+}
+
+export default defineComponent<{}, {}, Fields>()({
+  onBeforeMount() {
+    this.counter = useCounter(this, 0, { min: 0, max: 10 })
+  },
+})
 ```
 
 ---

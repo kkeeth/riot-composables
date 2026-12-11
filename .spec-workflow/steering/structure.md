@@ -26,7 +26,9 @@ riot-composables/
 │   │   ├── reactive.ts          # リアクティブシステム（129行）
 │   │   ├── effect.ts            # 副作用管理（104行）
 │   │   ├── computed.ts          # 計算プロパティ（86行）
-│   │   └── watch.ts             # ウォッチャー（118行）
+│   │   ├── watch.ts             # ウォッチャー（118行）
+│   │   ├── enhanced.ts          # 拡張コンポーネント判定・型ガード
+│   │   └── defineComponent.ts   # this を型付けする TypeScript ヘルパー
 │   │
 │   ├── composables/             # Layer 3: コンポーザブル（180行）
 │   │   ├── useReactive.ts       # リアクティブステート（41行）
@@ -34,7 +36,6 @@ riot-composables/
 │   │   ├── useComputed.ts       # 計算プロパティ（29行）
 │   │   └── useWatch.ts          # ウォッチャー（31行）
 │   │
-│   ├── types.d.ts               # 型定義（ambient）（107行）
 │   ├── types.ts                 # 型定義（export）（108行）
 │   └── index.ts                 # エントリーポイント（73行）
 │
@@ -48,10 +49,11 @@ riot-composables/
 │   └── setup.ts                 # テスト環境セットアップ
 │
 ├── dist/                        # ビルド出力（自動生成，Git無視）
-│   ├── index.js                 # CommonJS
+│   ├── index.cjs                # CommonJS
 │   ├── index.mjs                # ES Modules
 │   ├── index.umd.js             # UMD
-│   ├── index.d.ts               # 型定義
+│   ├── index.d.ts               # 型定義（ESM）
+│   ├── index.d.cts              # 型定義（CommonJS）
 │   └── *.map                    # ソースマップ
 │
 ├── node_modules/                # 依存関係（自動生成，Git無視）
@@ -59,6 +61,7 @@ riot-composables/
 ├── rollup.config.js             # Rollup設定
 ├── tsconfig.json                # TypeScript設定（開発用）
 ├── tsconfig.build.json          # TypeScript設定（ビルド用）
+├── tsconfig.test.json           # TypeScript設定（tests / examples の型チェック用）
 ├── vitest.config.js             # Vitest設定
 ├── package.json                 # パッケージ設定
 ├── pnpm-lock.yaml               # pnpm lockfile
@@ -105,9 +108,8 @@ riot-composables/
 - **Core Modules**: `[name].ts` (camelCase)
   - 例: `reactive.ts`，`effect.ts`，`computed.ts`
 
-- **Types**: `types.ts`，`types.d.ts`
-  - `types.ts` - エクスポート可能な型定義
-  - `types.d.ts` - ambient型定義
+- **Types**: `types.ts`
+  - `types.ts` - エクスポート可能な型定義（ビルド時に `dist/index.d.ts` / `dist/index.d.cts` へバンドル）
 
 - **Tests**: `[filename].test.ts`
   - 例: `plugin.test.ts`，`reactive.test.ts`
@@ -115,7 +117,7 @@ riot-composables/
 #### 設定ファイル
 
 - **Build**: `rollup.config.js`
-- **TypeScript**: `tsconfig.json`，`tsconfig.build.json`
+- **TypeScript**: `tsconfig.json`，`tsconfig.build.json`，`tsconfig.test.json`
 - **Test**: `vitest.config.js`
 - **Package**: `package.json`
 

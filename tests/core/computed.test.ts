@@ -105,7 +105,7 @@ describe('core/computed', () => {
       const computed = createComputed(component, getter);
 
       expect(() => {
-        const _ = computed.value;
+        void computed.value;
       }).toThrow('Getter error');
 
       expect(consoleError).toHaveBeenCalledWith(

@@ -4,11 +4,12 @@
  */
 
 import type {
-  EnhancedComponent,
+  ComponentInstance,
   EffectFunction,
   DepsGetter,
   EffectData,
 } from '../types';
+import { toEnhancedComponent } from './enhanced';
 
 /**
  * Create a side effect that runs when dependencies change
@@ -26,10 +27,11 @@ import type {
  * ```
  */
 export function createEffect(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   effect: EffectFunction,
   deps?: DepsGetter,
 ): void {
+  const enhanced = toEnhancedComponent(component);
   const effectId = Symbol('effect');
 
   const effectData: EffectData = {
@@ -37,7 +39,7 @@ export function createEffect(
     deps: deps ? deps() : undefined,
     cleanup: undefined,
     depsGetter: deps, // Store the getter for the plugin to use
-  } as any;
+  };
 
   // Function to run the effect
   const runEffect = () => {
@@ -62,11 +64,11 @@ export function createEffect(
   };
 
   // Store effect data
-  component.__composables__.effects.set(effectId, effectData);
+  enhanced.__composables__.effects.set(effectId, effectData);
 
   // Schedule effect to run on mount
-  const originalOnMounted = component.onMounted;
-  component.onMounted = function (props, state) {
+  const originalOnMounted = enhanced.onMounted;
+  enhanced.onMounted = function (props, state) {
     runEffect();
     if (originalOnMounted) {
       return originalOnMounted.call(this, props, state);
@@ -76,7 +78,7 @@ export function createEffect(
   // Note: Dependency tracking is handled by the plugin's onBeforeUpdate hook
 
   // Register cleanup function
-  component.__composables__.cleanups.push(() => {
+  enhanced.__composables__.cleanups.push(() => {
     if (effectData.cleanup) {
       effectData.cleanup();
     }

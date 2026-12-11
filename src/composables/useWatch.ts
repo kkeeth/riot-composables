@@ -3,7 +3,8 @@
  * Watch values and react to changes
  */
 
-import type { EnhancedComponent, WatchCallback } from '../types';
+import type { ComponentInstance, WatchCallback } from '../types';
+import { toEnhancedComponent } from '../core/enhanced';
 
 /**
  * Watch a value and execute callback when it changes
@@ -23,9 +24,9 @@ import type { EnhancedComponent, WatchCallback } from '../types';
  * ```
  */
 export function useWatch<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
 ): void {
-  component.$watch(getter, callback);
+  toEnhancedComponent(component).$watch(getter, callback);
 }

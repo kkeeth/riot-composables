@@ -86,9 +86,13 @@ You can create your own composables by combining the core APIs:
 
 ```typescript
 // Example: Counter with min/max constraints
-import { useReactive, useComputed } from 'riot-composables';
+import { useReactive, useComputed, type ComponentInstance } from 'riot-composables';
 
-export function useCounter(component, initialValue = 0, options = {}) {
+export function useCounter(
+  component: ComponentInstance,
+  initialValue = 0,
+  options: { min?: number; max?: number; step?: number } = {},
+) {
   const { min = -Infinity, max = Infinity, step = 1 } = options;
 
   const state = useReactive(component, {
@@ -125,36 +129,43 @@ riot-composables uses a 3-layer architecture:
 2. **Layer 2: Enhanced API** - Adds `$reactive`, `$effect`, `$computed`, `$watch` methods
 3. **Layer 3: Composables** - High-level reusable functions developers use
 
-## 🚧 TypeScript Support 🚧
+## TypeScript Support
 
-riot-composables provides full TypeScript support with proper type inference.
+riot-composables is written in TypeScript and ships type definitions for both ESM and CommonJS. Use `defineComponent` to type `this` in your component, so composables, props, state and the fields you assign are all type-checked:
 
 ```typescript
-import type { EnhancedComponent } from 'riot-composables';
-import { useReactive } from 'riot-composables';
+import {
+  defineComponent,
+  useComputed,
+  useReactive,
+  type ComputedRef,
+} from 'riot-composables';
 
-interface MyState {
-  count: number;
-  name: string;
+interface Props {
+  initial: number;
 }
 
-export default {
-  onBeforeMount() {
-    const state = useReactive<MyState>(this, {
-      count: 0,
-      name: 'John',
-    });
-
-    this.state = state;
-    this.increment = () => state.count++; // Type-safe!
-  }
+// Properties assigned to `this` and used in the template
+interface Fields {
+  counter: { count: number };
+  doubled: ComputedRef<number>;
+  increment(): void;
 }
+
+export default defineComponent<Props, {}, Fields>()({
+  onBeforeMount(props) {
+    this.counter = useReactive(this, { count: props.initial });
+    this.doubled = useComputed(this, () => this.counter.count * 2);
+    this.increment = () => {
+      this.counter.count++; // Type-safe!
+    };
+  },
+});
 ```
 
-See the [User Guide](./docs/guide.md#typescript-usage) for more TypeScript examples.
+`defineComponent` returns the object unchanged at runtime, so it works as the default export of a `.riot` file with `<script lang="ts">`.
 
-### NOTE
-Currently under review, so it's likely not functioning properly. If you have a fix, please submit a pull request!
+See the [User Guide](./docs/guide.md#typescript-usage) for more TypeScript examples.
 
 ## Why riot-composables?
 

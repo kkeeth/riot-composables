@@ -3,7 +3,13 @@
  * Similar to Vue's watch
  */
 
-import type { EnhancedComponent, WatchCallback, WatchData } from '../types';
+import type {
+  ComponentInstance,
+  WatchCallback,
+  WatchData,
+  WatchSource,
+} from '../types';
+import { toEnhancedComponent } from './enhanced';
 
 /**
  * Watch a value and execute a callback when it changes
@@ -20,10 +26,11 @@ import type { EnhancedComponent, WatchCallback, WatchData } from '../types';
  * ```
  */
 export function createWatch<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
 ): void {
+  const enhanced = toEnhancedComponent(component);
   const watchId = Symbol('watch');
 
   // Get initial value
@@ -42,7 +49,7 @@ export function createWatch<T>(
   };
 
   // Store watch data
-  component.__composables__.watchers.set(watchId, watchData);
+  enhanced.__composables__.watchers.set(watchId, watchData);
 
   // Note: Watch checking is handled by the plugin's onBeforeUpdate hook
 }
@@ -58,11 +65,11 @@ export function createWatch<T>(
  * ])
  * ```
  */
-export function createWatchMultiple(
-  component: EnhancedComponent,
-  watchers: Array<[getter: () => any, callback: WatchCallback<any>]>,
+export function createWatchMultiple<const T extends readonly unknown[]>(
+  component: ComponentInstance,
+  watchers: { readonly [K in keyof T]: WatchSource<T[K]> },
 ): void {
-  for (const [getter, callback] of watchers) {
+  for (const [getter, callback] of watchers as readonly WatchSource[]) {
     createWatch(component, getter, callback);
   }
 }
@@ -79,7 +86,7 @@ export function createWatchMultiple(
  * ```
  */
 export function createWatchObject<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
   options?: { deep?: boolean },

@@ -58,7 +58,10 @@ describe('core/reactive', () => {
 
     it('should trigger update on property deletion', () => {
       const component = createMockComponent();
-      const state = createReactive(component, { count: 0, temp: 'value' });
+      const state = createReactive<{ count: number; temp?: string }>(
+        component,
+        { count: 0, temp: 'value' },
+      );
 
       delete state.temp;
 

@@ -4,10 +4,12 @@
  */
 
 import { install, uninstall } from 'riot';
-import type { RiotComponent } from 'riot';
+import type { DefaultProps, DefaultState, RiotComponent } from 'riot';
 import type {
   ComposablesPlugin,
   ComposablesContext,
+  DepsGetter,
+  EffectFunction,
   EnhancedComponent,
   WatchCallback,
 } from '../types';
@@ -27,12 +29,20 @@ let isInstalled = false;
 let pluginRef: ComposablesPlugin | null = null;
 
 /**
+ * Whether development logs should be printed.
+ * `process` is not defined in browsers without a bundler, so guard it.
+ */
+const isDevelopment = (): boolean =>
+  typeof process === 'undefined' || process.env?.NODE_ENV !== 'production';
+
+/**
  * Main plugin function that enhances each Riot component
  */
 /* istanbul ignore next -- @preserve */
-const composablesPlugin: ComposablesPlugin = function (
-  component: RiotComponent,
-): RiotComponent {
+const composablesPlugin: ComposablesPlugin = function <
+  Props extends DefaultProps = DefaultProps,
+  State extends DefaultState = DefaultState,
+>(component: RiotComponent<Props, State>): RiotComponent<Props, State> {
   // Initialize composables context
   const context: ComposablesContext['__composables__'] = {
     states: new Map(),
@@ -50,27 +60,36 @@ const composablesPlugin: ComposablesPlugin = function (
     configurable: false,
   });
 
-  const enhancedComponent = component as EnhancedComponent;
+  const enhancedComponent = component as EnhancedComponent<Props, State>;
 
   // Add $reactive helper
   enhancedComponent.$reactive = function <T extends object>(
+    this: EnhancedComponent<Props, State>,
     initialState: T,
   ): T {
     return createReactive(this, initialState);
   };
 
   // Add $effect helper
-  enhancedComponent.$effect = function (effect, deps) {
+  enhancedComponent.$effect = function (
+    this: EnhancedComponent<Props, State>,
+    effect: EffectFunction,
+    deps?: DepsGetter,
+  ) {
     createEffect(this, effect, deps);
   };
 
   // Add $computed helper
-  enhancedComponent.$computed = function <T>(getter: () => T) {
+  enhancedComponent.$computed = function <T>(
+    this: EnhancedComponent<Props, State>,
+    getter: () => T,
+  ) {
     return createComputed(this, getter);
   };
 
   // Add $watch helper
   enhancedComponent.$watch = function <T>(
+    this: EnhancedComponent<Props, State>,
     getter: () => T,
     callback: WatchCallback<T>,
   ) {
@@ -84,12 +103,12 @@ const composablesPlugin: ComposablesPlugin = function (
 
   enhancedComponent.onBeforeUpdate = function (props, state) {
     // Mark all computed values as dirty
-    context.computed.forEach((computedData: any) => {
+    context.computed.forEach((computedData) => {
       computedData.dirty = true;
     });
 
     // Check watchers for changes
-    context.watchers.forEach((watchData: any) => {
+    context.watchers.forEach((watchData) => {
       try {
         const newValue = watchData.getter();
         if (!Object.is(newValue, watchData.oldValue)) {
@@ -108,15 +127,13 @@ const composablesPlugin: ComposablesPlugin = function (
     });
 
     // Check effects for dependency changes
-    context.effects.forEach((effectData: any) => {
-      if (effectData.deps && effectData.depsGetter) {
+    context.effects.forEach((effectData) => {
+      const oldDeps = effectData.deps;
+      if (oldDeps && effectData.depsGetter) {
         const newDeps = effectData.depsGetter();
         const hasChanged =
-          !effectData.deps ||
-          effectData.deps.length !== newDeps.length ||
-          newDeps.some(
-            (dep: any, i: number) => !Object.is(dep, effectData.deps![i]),
-          );
+          oldDeps.length !== newDeps.length ||
+          newDeps.some((dep, i) => !Object.is(dep, oldDeps[i]));
 
         if (hasChanged) {
           effectData.deps = newDeps;
@@ -200,7 +217,7 @@ export function installComposables(): void {
   install(pluginRef);
   isInstalled = true;
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (isDevelopment()) {
     console.log('[riot-composables] Plugin installed successfully');
   }
 }
@@ -219,7 +236,7 @@ export function uninstallComposables(): void {
   isInstalled = false;
   pluginRef = null;
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (isDevelopment()) {
     console.log('[riot-composables] Plugin uninstalled');
   }
 }

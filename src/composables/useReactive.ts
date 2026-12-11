@@ -3,7 +3,8 @@
  * Creates a reactive state object for use in Riot components
  */
 
-import type { EnhancedComponent } from '../types';
+import type { ComponentInstance } from '../types';
+import { toEnhancedComponent } from '../core/enhanced';
 
 /**
  * Create a reactive state object that automatically triggers updates
@@ -35,8 +36,8 @@ import type { EnhancedComponent } from '../types';
  * ```
  */
 export function useReactive<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialState: T,
 ): T {
-  return component.$reactive(initialState);
+  return toEnhancedComponent(component).$reactive(initialState);
 }

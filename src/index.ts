@@ -16,6 +16,14 @@ export {
 } from './core/plugin';
 
 // ============================================================================
+// TypeScript Helpers
+// ============================================================================
+
+export { defineComponent } from './core/defineComponent';
+
+export { isEnhancedComponent } from './core/enhanced';
+
+// ============================================================================
 // Core Functions
 // ============================================================================
 // These are lower-level functions used internally by composables
@@ -51,8 +59,15 @@ export { useWatch } from './composables/useWatch';
 
 export type {
   // Component types
+  ComponentInstance,
   EnhancedComponent,
   ComposablesContext,
+  ComposablesMethods,
+  ComponentLifecycle,
+  ComponentThis,
+  DefineComponentOptions,
+  DefaultProps,
+  DefaultState,
 
   // Function types
   Composable,
@@ -65,9 +80,11 @@ export type {
   DepsGetter,
 
   // Computed types
+  ComputedRef,
   ComputedData,
 
   // Watch types
   WatchCallback,
   WatchData,
+  WatchSource,
 } from './types';

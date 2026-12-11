@@ -3,9 +3,12 @@
  * A practical example of a custom composable
  */
 
-import type { EnhancedComponent } from '../src/types';
-import { useReactive } from '../src/composables/useReactive';
-import { useComputed } from '../src/composables/useComputed';
+import {
+  useReactive,
+  useComputed,
+  type ComponentInstance,
+  type ComputedRef,
+} from 'riot-composables';
 
 export interface UseCounterOptions {
   min?: number;
@@ -19,8 +22,8 @@ export interface UseCounterReturn {
   decrement: () => void;
   reset: () => void;
   set: (value: number) => void;
-  isAtMin: { readonly value: boolean };
-  isAtMax: { readonly value: boolean };
+  isAtMin: ComputedRef<boolean>;
+  isAtMax: ComputedRef<boolean>;
 }
 
 /**
@@ -37,7 +40,7 @@ export interface UseCounterReturn {
  * ```
  */
 export function useCounter(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialValue = 0,
   options: UseCounterOptions = {},
 ): UseCounterReturn {

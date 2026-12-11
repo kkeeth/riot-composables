@@ -3,7 +3,8 @@
  * Similar to Vue's computed properties
  */
 
-import type { EnhancedComponent, ComputedData } from '../types';
+import type { ComponentInstance, ComputedData, ComputedRef } from '../types';
+import { toEnhancedComponent } from './enhanced';
 
 /**
  * Create a computed value that is cached until dependencies change
@@ -19,9 +20,9 @@ import type { EnhancedComponent, ComputedData } from '../types';
  * ```
  */
 export function createComputed<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
-): { readonly value: T } {
+): ComputedRef<T> {
   const computedId = Symbol('computed');
 
   const computedData: ComputedData<T> = {
@@ -31,10 +32,13 @@ export function createComputed<T>(
   };
 
   // Store computed data
-  component.__composables__.computed.set(computedId, computedData);
+  toEnhancedComponent(component).__composables__.computed.set(
+    computedId,
+    computedData,
+  );
 
   // Create computed ref object
-  const computedRef = {
+  const computedRef: ComputedRef<T> = {
     get value(): T {
       if (computedData.dirty) {
         try {
@@ -65,15 +69,17 @@ export function createComputed<T>(
  * })
  * ```
  */
-export function createComputedObject<T extends Record<string, () => any>>(
-  component: EnhancedComponent,
+export function createComputedObject<
+  T extends Record<string, () => unknown>,
+>(
+  component: ComponentInstance,
   computedGetters: T,
-): { [K in keyof T]: { readonly value: ReturnType<T[K]> } } {
-  const result = {} as any;
+): { [K in keyof T]: ComputedRef<ReturnType<T[K]>> } {
+  const result: Record<string, ComputedRef<unknown>> = {};
 
   for (const [key, getter] of Object.entries(computedGetters)) {
     result[key] = createComputed(component, getter);
   }
 
-  return result;
+  return result as { [K in keyof T]: ComputedRef<ReturnType<T[K]>> };
 }
