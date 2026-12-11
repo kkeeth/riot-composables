@@ -49,6 +49,9 @@
   },
   "homepage": "https://github.com/kkeeth/riot-composables#readme",
   "packageManager": "pnpm@10.16.0",
+  "peerDependencies": {
+    "riot": "^10.0.0"
+  },
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-terser": "^0.4.4",
