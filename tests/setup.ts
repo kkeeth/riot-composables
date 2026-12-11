@@ -3,7 +3,7 @@
  * Runs before all tests
  */
 
-import { beforeEach, afterEach } from 'vitest';
+import { afterEach } from 'vitest';
 import { uninstallComposables } from '../src/core/plugin';
 
 // Clean up after each test

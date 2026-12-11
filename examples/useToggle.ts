@@ -4,7 +4,7 @@
  * It's an example of how to create custom composables
  */
 
-import { useReactive, type EnhancedComponent } from 'riot-composables';
+import { useReactive, type ComponentInstance } from 'riot-composables';
 
 export interface UseToggleReturn {
   value: boolean;
@@ -27,7 +27,7 @@ export interface UseToggleReturn {
  * ```
  */
 export function useToggle(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialValue = false,
 ): UseToggleReturn {
   const state = useReactive(component, { value: initialValue });

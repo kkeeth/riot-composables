@@ -3,7 +3,8 @@
  * Creates cached computed values
  */
 
-import type { EnhancedComponent } from '../types';
+import type { ComponentInstance, ComputedRef } from '../types';
+import { toEnhancedComponent } from '../core/enhanced';
 
 /**
  * Create a computed value with automatic caching
@@ -22,8 +23,8 @@ import type { EnhancedComponent } from '../types';
  * ```
  */
 export function useComputed<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
-): { readonly value: T } {
-  return component.$computed(getter);
+): ComputedRef<T> {
+  return toEnhancedComponent(component).$computed(getter);
 }

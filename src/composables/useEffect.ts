@@ -3,7 +3,13 @@
  * Handles side effects in Riot components
  */
 
-import type { EnhancedComponent, EffectFunction, DepsGetter } from '../types';
+import type {
+  ComponentInstance,
+  EffectCleanup,
+  EffectFunction,
+  DepsGetter,
+} from '../types';
+import { toEnhancedComponent } from '../core/enhanced';
 
 /**
  * Execute side effects with optional dependency tracking
@@ -27,11 +33,11 @@ import type { EnhancedComponent, EffectFunction, DepsGetter } from '../types';
  * ```
  */
 export function useEffect(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   effect: EffectFunction,
   deps?: DepsGetter,
 ): void {
-  component.$effect(effect, deps);
+  toEnhancedComponent(component).$effect(effect, deps);
 }
 
 /**
@@ -48,8 +54,8 @@ export function useEffect(
  * ```
  */
 export function useMount(
-  component: EnhancedComponent,
-  effect: () => void | (() => void),
+  component: ComponentInstance,
+  effect: EffectFunction,
 ): void {
   useEffect(component, effect, () => []);
 }
@@ -68,8 +74,8 @@ export function useMount(
  * ```
  */
 export function useUnmount(
-  component: EnhancedComponent,
-  cleanup: () => void,
+  component: ComponentInstance,
+  cleanup: EffectCleanup,
 ): void {
   useEffect(
     component,

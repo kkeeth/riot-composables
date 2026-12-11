@@ -27,6 +27,8 @@ Complete API reference for riot-composables.
   - [isReactive](#isreactive)
   - [toRaw](#toraw)
 - [TypeScript Types](#typescript-types)
+  - [defineComponent](#definecomponent)
+  - [isEnhancedComponent](#isenhancedcomponent)
 - [Enhanced Component Methods](#enhanced-component-methods)
 
 ---
@@ -136,14 +138,14 @@ Creates a reactive state object that automatically triggers component updates wh
 
 ```typescript
 function useReactive<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialState: T,
 ): T;
 ```
 
 **Parameters:**
 
-- `component` - The Riot component instance (use `this`)
+- `component` - The Riot component instance (use `this`). Any Riot component is accepted at the type level; at runtime it must be enhanced by the plugin, otherwise an error is thrown
 - `initialState` - Initial state object
 
 **Returns:**
@@ -176,7 +178,8 @@ function useReactive<T extends object>(
 **Notes:**
 
 - Changes to reactive state automatically trigger `component.update()`
-- Supports nested objects with deep reactivity
+- Supports nested objects and arrays with deep reactivity
+- Mutating array methods such as `push` or `splice` trigger a single update per call
 - Supports property deletion with automatic updates
 - DO NOT use `this.state` as the property name (it's a Riot.js reserved property)
 
@@ -190,7 +193,7 @@ Executes side effects with optional dependency tracking.
 
 ```typescript
 function useEffect(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   effect: EffectFunction,
   deps?: DepsGetter,
 ): void;
@@ -260,7 +263,7 @@ Convenience wrapper for running effects only on component mount.
 
 ```typescript
 function useMount(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   effect: () => void | (() => void),
 ): void;
 ```
@@ -294,7 +297,7 @@ Convenience wrapper for running cleanup only on component unmount.
 **Signature:**
 
 ```typescript
-function useUnmount(component: EnhancedComponent, cleanup: () => void): void;
+function useUnmount(component: ComponentInstance, cleanup: EffectCleanup): void;
 ```
 
 **Parameters:**
@@ -326,9 +329,9 @@ Creates a cached computed value that automatically recalculates when accessed af
 
 ```typescript
 function useComputed<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
-): { readonly value: T };
+): ComputedRef<T>;
 ```
 
 **Parameters:**
@@ -391,7 +394,7 @@ Watches a value and executes a callback when it changes.
 
 ```typescript
 function useWatch<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
 ): void;
@@ -448,7 +451,7 @@ Low-level function to create reactive state.
 
 ```typescript
 function createReactive<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   initialState: T,
 ): T;
 ```
@@ -456,8 +459,10 @@ function createReactive<T extends object>(
 **Notes:**
 
 - Used internally by `useReactive` and `component.$reactive`
-- Creates a Proxy for deep reactivity
+- Creates a Proxy for deep reactivity (nested objects and arrays)
 - Automatically calls `component.update()` on mutations
+- Mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`) trigger a single update per call
+- Assigning a reactive object stores its raw object, and the same nested object always returns the same proxy
 
 ---
 
@@ -469,7 +474,7 @@ Low-level function to create side effects.
 
 ```typescript
 function createEffect(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   effect: EffectFunction,
   deps?: DepsGetter,
 ): void;
@@ -491,9 +496,9 @@ Low-level function to create computed values.
 
 ```typescript
 function createComputed<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
-): { readonly value: T };
+): ComputedRef<T>;
 ```
 
 **Notes:**
@@ -511,9 +516,9 @@ Creates multiple computed values at once.
 
 ```typescript
 function createComputedObject<T extends Record<string, () => any>>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   computedGetters: T,
-): { [K in keyof T]: { readonly value: ReturnType<T[K]> } };
+): { [K in keyof T]: ComputedRef<ReturnType<T[K]>> };
 ```
 
 **Usage:**
@@ -538,7 +543,7 @@ Low-level function to create watchers.
 
 ```typescript
 function createWatch<T>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
 ): void;
@@ -557,9 +562,9 @@ Watches multiple values at once.
 **Signature:**
 
 ```typescript
-function createWatchMultiple(
-  component: EnhancedComponent,
-  watchers: Array<[getter: () => any, callback: WatchCallback<any>]>,
+function createWatchMultiple<const T extends readonly unknown[]>(
+  component: ComponentInstance,
+  watchers: { readonly [K in keyof T]: WatchSource<T[K]> },
 ): void;
 ```
 
@@ -582,7 +587,7 @@ Watches an entire object.
 
 ```typescript
 function createWatchObject<T extends object>(
-  component: EnhancedComponent,
+  component: ComponentInstance,
   getter: () => T,
   callback: WatchCallback<T>,
   options?: { deep?: boolean },
@@ -614,7 +619,7 @@ Checks if an object is reactive.
 **Signature:**
 
 ```typescript
-function isReactive(value: any): boolean;
+function isReactive(value: unknown): boolean;
 ```
 
 **Returns:**
@@ -625,14 +630,11 @@ function isReactive(value: any): boolean;
 **Usage:**
 
 ```typescript
-const state = useReactive(this, { count: 0 });
-console.log(isReactive(state)); // false (current implementation limitation)
+const state = useReactive(this, { user: { name: 'John' } });
+console.log(isReactive(state)); // true
+console.log(isReactive(state.user)); // true (nested objects are reactive too)
+console.log(isReactive({ name: 'John' })); // false
 ```
-
-**Notes:**
-
-- Current implementation has limitations
-- Checks for `__isReactive__` property
 
 ---
 
@@ -643,22 +645,26 @@ Gets the raw (non-proxied) value of a reactive object.
 **Signature:**
 
 ```typescript
-function toRaw<T>(reactive: T): T;
+function toRaw<T>(value: T): T;
 ```
 
 **Parameters:**
 
-- `reactive` - Reactive object
+- `value` - Reactive object (or any value)
 
 **Returns:**
 
-- Raw copy of the object
+- The original object behind the reactive proxy
+- Non-reactive values (including primitives) as-is
 
 **Usage:**
 
 ```typescript
-const state = useReactive(this, { count: 0 });
+const original = { count: 0 };
+const state = useReactive(this, original);
 const raw = toRaw(state);
+
+console.log(raw === original); // true
 
 // Modifying raw won't trigger updates
 raw.count++; // No update
@@ -666,26 +672,136 @@ raw.count++; // No update
 
 **Notes:**
 
-- Returns a shallow copy for objects
-- Returns a copy for arrays (using `.slice()`)
-- Returns the value as-is for primitives
-- Useful for comparisons and debugging
+- Works for nested reactive objects too (`toRaw(state.user)`)
+- Useful for comparisons, serialization and debugging
 
 ---
 
 ## TypeScript Types
+
+All types are exported from the package root:
+
+```typescript
+import type { ComponentInstance, ComputedRef, EnhancedComponent } from 'riot-composables';
+```
+
+### defineComponent
+
+Type helper that types `this` inside a component object as an `EnhancedComponent`. It returns the object unchanged at runtime, so it can be used as the default export of a `.riot` file.
+
+**Signature:**
+
+```typescript
+// Simple form: props and state are untyped
+function defineComponent<Options extends object>(
+  component: DefineComponentOptions<DefaultProps, DefaultState, {}, Options>,
+): Options;
+
+// Curried form: type props, state and fields assigned at runtime
+function defineComponent<
+  Props extends DefaultProps = DefaultProps,
+  State extends DefaultState = DefaultState,
+  Fields extends object = {},
+>(): <Options extends object>(
+  component: DefineComponentOptions<Props, State, Fields, Options>,
+) => Options;
+```
+
+**Usage:**
+
+```typescript
+interface Props {
+  initial: number;
+}
+
+interface Fields {
+  counter: { count: number };
+  doubled: ComputedRef<number>;
+  increment(): void;
+}
+
+export default defineComponent<Props, {}, Fields>()({
+  onBeforeMount(props) {
+    this.counter = useReactive(this, { count: props.initial });
+    this.doubled = useComputed(this, () => this.counter.count * 2);
+    this.increment = () => {
+      this.counter.count++;
+    };
+  },
+});
+```
+
+**Notes:**
+
+- `Fields` declares the properties you assign to `this` at runtime (typically in `onBeforeMount`) and use in the template
+- Lifecycle hooks receive typed `props` and `state`
+- Riot's own `withTypes` does not type `this` inside lifecycle hooks as a component, so prefer `defineComponent` when using composables
+
+---
+
+### isEnhancedComponent
+
+Type guard that checks whether a component has been enhanced by the plugin.
+
+```typescript
+function isEnhancedComponent(component: unknown): component is EnhancedComponent;
+```
+
+---
+
+### ComponentInstance
+
+Any Riot component instance. This is the type of the `component` parameter of every composable.
+
+```typescript
+type ComponentInstance = RiotComponent<any, any>;
+```
+
+---
 
 ### EnhancedComponent
 
 Enhanced Riot component with composables support.
 
 ```typescript
-interface EnhancedComponent extends RiotComponent, ComposablesContext {
+interface EnhancedComponent<
+  Props extends DefaultProps = DefaultProps,
+  State extends DefaultState = DefaultState,
+> extends RiotComponent<Props, State>,
+    ComposablesContext,
+    ComposablesMethods {}
+
+interface ComposablesMethods {
   $reactive<T extends object>(initialState: T): T;
   $effect(effect: EffectFunction, deps?: DepsGetter): void;
-  $computed<T>(getter: () => T): { readonly value: T };
+  $computed<T>(getter: () => T): ComputedRef<T>;
   $watch<T>(getter: () => T, callback: WatchCallback<T>): void;
 }
+```
+
+---
+
+### ComponentLifecycle / ComponentThis / DefineComponentOptions
+
+Types used by `defineComponent`.
+
+```typescript
+interface ComponentLifecycle<Props, State> {
+  shouldUpdate?(newProps: Props, oldProps: Props): boolean;
+  onBeforeMount?(props: Props, state: State): void;
+  onMounted?(props: Props, state: State): void;
+  onBeforeUpdate?(props: Props, state: State): void;
+  onUpdated?(props: Props, state: State): void;
+  onBeforeUnmount?(props: Props, state: State): void;
+  onUnmounted?(props: Props, state: State): void;
+}
+
+type ComponentThis<Props, State, Fields, Options> =
+  EnhancedComponent<Props, State> & Fields & Options;
+
+type DefineComponentOptions<Props, State, Fields, Options> = Options &
+  ComponentLifecycle<Props, State> &
+  ThisType<ComponentThis<Props, State, Fields, Options>>;
 ```
 
 ---
@@ -696,11 +812,11 @@ Internal context attached to enhanced components.
 
 ```typescript
 interface ComposablesContext {
-  __composables__: {
-    states: Map<symbol, any>;
+  readonly __composables__: {
+    states: Map<symbol, unknown>;
     effects: Map<symbol, EffectData>;
-    computed: Map<symbol, ComputedData>;
-    watchers: Map<symbol, WatchData>;
+    computed: Map<symbol, ComputedData<any>>;
+    watchers: Map<symbol, WatchData<any>>;
     cleanups: Array<() => void>;
   };
 }
@@ -713,10 +829,22 @@ interface ComposablesContext {
 Type for composable functions.
 
 ```typescript
-type Composable<Args extends any[] = any[], Return = any> = (
-  component: EnhancedComponent,
+type Composable<Args extends any[] = any[], Return = unknown> = (
+  component: ComponentInstance,
   ...args: Args
 ) => Return;
+```
+
+---
+
+### ComputedRef
+
+Read-only reference to a cached computed value.
+
+```typescript
+interface ComputedRef<T> {
+  readonly value: T;
+}
 ```
 
 ---
@@ -737,7 +865,7 @@ type EffectCleanup = () => void;
 Dependency array getter function.
 
 ```typescript
-type DepsGetter = () => any[];
+type DepsGetter = () => readonly unknown[];
 ```
 
 ---
@@ -749,7 +877,8 @@ Effect data stored internally.
 ```typescript
 interface EffectData {
   effect: EffectFunction;
-  deps?: any[];
+  deps?: readonly unknown[];
+  depsGetter?: DepsGetter;
   cleanup?: EffectCleanup;
 }
 ```
@@ -761,7 +890,7 @@ interface EffectData {
 Computed value data.
 
 ```typescript
-interface ComputedData<T = any> {
+interface ComputedData<T = unknown> {
   getter: () => T;
   cache?: T;
   dirty: boolean;
@@ -770,12 +899,13 @@ interface ComputedData<T = any> {
 
 ---
 
-### WatchCallback
+### WatchCallback / WatchSource
 
-Watcher callback function.
+Watcher callback function, and the `[getter, callback]` pair used by `createWatchMultiple`.
 
 ```typescript
-type WatchCallback<T = any> = (newValue: T, oldValue: T) => void;
+type WatchCallback<T = unknown> = (newValue: T, oldValue: T) => void;
+type WatchSource<T = unknown> = readonly [getter: () => T, callback: WatchCallback<T>];
 ```
 
 ---
@@ -785,7 +915,7 @@ type WatchCallback<T = any> = (newValue: T, oldValue: T) => void;
 Watcher data.
 
 ```typescript
-interface WatchData<T = any> {
+interface WatchData<T = unknown> {
   getter: () => T;
   callback: WatchCallback<T>;
   oldValue?: T;
@@ -796,10 +926,10 @@ interface WatchData<T = any> {
 
 ### ComposablesPlugin
 
-Plugin function for riot.install.
+Plugin function for riot.install (same as Riot's `ComponentEnhancer`).
 
 ```typescript
-type ComposablesPlugin = (component: RiotComponent) => RiotComponent;
+type ComposablesPlugin = ComponentEnhancer;
 ```
 
 ---
@@ -865,7 +995,7 @@ Create a computed value directly on the component.
 **Signature:**
 
 ```typescript
-$computed<T>(getter: () => T): { readonly value: T }
+$computed<T>(getter: () => T): ComputedRef<T>
 ```
 
 **Usage:**

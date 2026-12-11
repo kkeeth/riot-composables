@@ -22,6 +22,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      'riot-composables': path.resolve(__dirname, './src/index.ts'),
     },
   },
 });

@@ -17,7 +17,7 @@ const mainConfig = {
   external: ['riot'],
   output: [
     {
-      file: 'dist/index.js',
+      file: 'dist/index.cjs',
       format: 'cjs',
       sourcemap: true,
       banner,
@@ -46,6 +46,7 @@ const mainConfig = {
     typescript({
       tsconfig: './tsconfig.build.json',
       declaration: false, // 型定義は別途生成
+      declarationMap: false,
     }),
     isProduction &&
       terser({
@@ -62,11 +63,19 @@ const mainConfig = {
 const dtsConfig = {
   input: 'src/index.ts',
   external: ['riot'],
-  output: {
-    file: 'dist/index.d.ts',
-    format: 'es',
-    banner,
-  },
+  output: [
+    {
+      file: 'dist/index.d.ts',
+      format: 'es',
+      banner,
+    },
+    {
+      // Type definitions for CommonJS consumers (moduleResolution: node16/nodenext)
+      file: 'dist/index.d.cts',
+      format: 'es',
+      banner,
+    },
+  ],
   plugins: [dts()],
 };
 

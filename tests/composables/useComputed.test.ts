@@ -6,7 +6,7 @@ import type { EnhancedComponent } from '../../src/types';
 
 // Mock createComputed
 vi.mock('../../src/core/computed', () => ({
-  createComputed: vi.fn((component, getter) => {
+  createComputed: vi.fn((_component, getter) => {
     let cache: any;
     let dirty = true;
 
@@ -174,7 +174,7 @@ describe('composables/useComputed', () => {
 
     // Override mock to actually throw
     (createComputed as any).mockImplementationOnce(
-      (component: any, getter: any) => {
+      (_component: any, getter: any) => {
         return {
           get value() {
             try {
@@ -198,7 +198,7 @@ describe('composables/useComputed', () => {
     const computed = useComputed(component, getter);
 
     expect(() => {
-      const _ = computed.value;
+      void computed.value;
     }).toThrow('Computation error');
 
     consoleError.mockRestore();
